@@ -3,32 +3,41 @@
 ## 一、整体定位
 
 LIKEIT 是一个面向 Coding Agent 创作与本地极简演讲的 Markdown 超集幻灯片系统。
-整体采用「**TypeScript 渲染核 + Go 单文件 CLI**」的双层分离架构：
+仓库以 **Node.js + TypeScript** 为主体，同时保留 `cli/` 作为可选的 **Go 单文件二进制分发**包装层：
 
-- **前端（`web/`）**：负责语法解析、块插件渲染、三栏工作台与播放器运行时，构建为纯静态产物；
-- **后端（`cli/`）**：通过 `//go:embed` 将前端产物及离线三方依赖打入单个可执行文件，负责目录发现、HTTP 服务、SSE 热更新、语法校验与离线单文件导出。
+- **前端源码与资源（`src/`）**：包含语法解析、块插件注册表、三栏工作台、播放器运行时以及离线三方依赖；
+- **脚本与服务入口（`scripts/`）**：`server.mjs` 在启动时通过 Rolldown（Oxc）内存打包前端，直接提供预览、SSE 热更新、`check` 与 `spec`，不在磁盘残留 `dist/` 目录；
+- **可选 Go 发行版（`cli/`）**：执行 `pnpm build:bin` 时临时生成嵌入资源并编译为单个 `bin/likeit` 可执行文件，随后自动清理中间产物。
 
-## 二、目录职责
+## 二、目录结构
 
-- **`web/src/parser/`**
-  无 DOM 依赖的纯解析层：负责 `---` 分页切分（忽略代码块内分隔符）、`:::` 嵌套块展开、`|||` 分栏切分与图表数据解析。
-- **`web/src/blocks/`**
-  插件化块注册表（`BlockRegistry`）与内置块实现（`chapter`、`toc`、`cols`、`card`、`cards`、`timeline`、`badges`、`bars`、`pie`、`tabs`、`note`/`tip`/`warn`）。
-- **`web/src/runtime/`**
-  播放器与工作台运行时：三栏列表与实时预览（`picker.ts`）、章节大纲收集与填充（`outline.ts`）、四季与星夜生成式艺术画布（`artBackdrop.ts`）、字体与纹理切换（`appearance.ts`）、SSE 热更新（`liveReload.ts`）及主题/Mermaid 懒加载。
-- **`web/vendor/`**
-  本地化静态依赖（marked、highlight.js、KaTeX、Mermaid），保证断网与导出单文件时完整可用。
-- **`cli/`**（Go 1.27 单二进制 CLI）
-  - `discover.go`：递归扫描指定目录（默认 `./likeit`）中的 `*.likeit.md` 并按子目录分组；
-  - `server.go`：内嵌静态服务、`/api/decks` 元数据接口与基于目录快照的 `/api/events` SSE 热更新；
-  - `tui.go` / `ui.go`：终端 TTY 交互式可折叠树形界面（Bubble Tea + Lipgloss + Nerd Font）；
-  - `check.go`：面向 Coding Agent 的静态语法校验器；
-  - `build.go`：按需内嵌 KaTeX/Mermaid 并将相对路径图片转为 Data URI，导出独立 HTML。
-- **`skill/SKILL.md`**
-  面向 Coding Agent 的写作规范、排版密度约束与自检闭环指南。
+```text
+.
+├── package.json          # 项目配置与统一入口脚本
+├── tsconfig.json         # TypeScript 配置
+├── src/                  # 前端源码与静态资源
+│   ├── index.html        # 页面骨架
+│   ├── slides.css        # 基础幻灯片样式
+│   ├── main.ts           # 播放器入口
+│   ├── parser/           # 无 DOM 依赖的纯解析层（分页、::: 块、||| 分栏）
+│   ├── blocks/           # 插件化 BlockRegistry 与内置排版块
+│   ├── runtime/          # 三栏工作台、章节大纲、生成式艺术画布、热更新
+│   ├── styles/           # 工作台与主题样式
+│   └── vendor/           # 离线静态依赖（marked、highlight.js、KaTeX、Mermaid）
+├── tests/                # 单元测试
+├── scripts/              # Node 入口与构建调度脚本
+│   ├── server.mjs        # 默认 Node CLI（内存打包 + HTTP/SSE + check + spec）
+│   ├── build.mjs         # Go 二进制专用的静态资源打包脚本
+│   └── task.mjs          # build:bin / test:cli / clean 任务调度
+├── cli/                  # [可选] Go 1.27 单二进制发行版（TUI + check + build）
+├── skills/               # Agent Skills 标准包（skills/likeit/SKILL.md）
+├── likeit/               # 默认讲稿目录（含 example.likeit.md 完整语法示例）
+├── README.md
+└── ARCHITECTURE.md
+```
 
-## 三、构建与扩展流
+## 三、开发与扩展
 
-1. 前端使用 **Oxlint** 检查代码质量，**TypeScript** 做类型校验，**Rolldown**（基于 Oxc）打包为单份 `web/dist/slides.js` 与 `web/dist/slides.css`，并同步至 `cli/embed/viewer/`；
-2. Go 编译器将 `cli/embed/viewer/` 与 `cli/embed/spec.md` 一并嵌入 `bin/likeit`；
-3. 新增语法块时，仅需在 `web/src/blocks/` 注册处理器并在 `cli/check.go` 的 `knownBlocks` 登记块名，执行 `make` 即可完成全量更新。
+1. 本地使用只需 `pnpm install` + `pnpm start`，修改 `src/` 后重启即可生效；
+2. 需要发布独立二进制时运行 `pnpm build:bin`，编译完成后仅保留 `bin/likeit`，无临时构建目录残留；
+3. 新增语法块时，在 `src/blocks/` 注册处理器并在校验器中登记块名即可。
