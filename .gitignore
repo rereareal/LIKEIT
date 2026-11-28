@@ -1,0 +1,6 @@
+node_modules/
+web/dist/
+cli/embed/viewer/
+bin/
+*.html
+!web/index.html
