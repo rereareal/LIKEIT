@@ -1,0 +1,27 @@
+{
+  "name": "likeit",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "面向 Coding Agent 与极简演讲的 Markdown 幻灯片工具",
+  "bin": {
+    "likeit": "./scripts/server.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node scripts/server.mjs",
+    "build:bin": "node scripts/task.mjs build:bin",
+    "lint": "oxlint src tests",
+    "typecheck": "tsc --noEmit",
+    "test": "pnpm lint && pnpm typecheck && node --test tests/*.test.ts",
+    "test:cli": "node scripts/task.mjs test:cli",
+    "clean": "node scripts/task.mjs clean"
+  },
+  "devDependencies": {
+    "oxlint": "^1.0.0",
+    "rolldown": "^1.0.0-rc.1",
+    "typescript": "^5.8.0"
+  }
+}
